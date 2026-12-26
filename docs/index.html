@@ -1,0 +1,1608 @@
+<!doctype html>
+<!-- Everything is in this one file on purpose, so the whole page arrives in a single request. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Needles: Instagram with only stories and messages</title>
+  <meta name="description" content="An unofficial app that opens Instagram and shows you only stories and messages. Free for Android. On iPhone, you build it yourself on a Mac.">
+  <meta name="theme-color" content="#efcb62">
+  <link rel="canonical" href="https://nihvp.github.io/needles/">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.png">
+
+  <!-- Shown when someone shares the link -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://nihvp.github.io/needles/">
+  <meta property="og:title" content="Needles">
+  <meta property="og:description" content="Instagram with only stories and messages.">
+  <meta property="og:image" content="https://nihvp.github.io/needles/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <style>
+    /* ---------- Basics ---------- */
+
+    :root {
+      --mustard: #efcb62;
+      --ink: #16242c;
+      --cream: #fff6dc;
+      --ochre: #d9a93a;
+      --pad: max(20px, 5vw); /* the space at the sides of the page */
+      --svh: 1vh; /* 1% of the window's height, not counting a phone browser's bars */
+    }
+
+    @supports (height: 1svh) {
+      :root {
+        --svh: 1svh;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+    }
+
+    html {
+      background: var(--mustard);
+      color: var(--ink);
+      color-scheme: only light;
+      -webkit-text-size-adjust: 100%;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font: clamp(1.0625rem, 0.9rem + 0.5vw, 1.75rem)/1.45 system-ui, sans-serif;
+      overflow-x: hidden;
+      overflow-x: clip;
+    }
+
+    a {
+      color: inherit;
+      text-underline-offset: 0.2em;
+    }
+
+    svg {
+      display: block;
+    }
+
+    ::selection {
+      background: var(--ink);
+      color: var(--mustard);
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--ink);
+      outline-offset: 4px;
+    }
+
+    :focus-visible:not(.btn) {
+      border-radius: 6px;
+    }
+
+    footer :focus-visible {
+      outline-color: var(--mustard);
+    }
+
+    /* For screen readers only */
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .btn {
+      display: inline-block;
+      padding: 0.8em clamp(1em, 5vw, 1.35em);
+      border-radius: 9em;
+      background: var(--ink);
+      color: var(--mustard);
+      font-weight: 700;
+      line-height: 1.2;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: transform 0.15s;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn.plain {
+      background: none;
+      color: var(--ink);
+      box-shadow: inset 0 0 0 3px;
+    }
+
+
+    /* ---------- First screen ---------- */
+
+    .hero {
+      --scale: min(23vw, 16 * var(--svh)); /* sets the size of the words and the needle */
+      --headline-width: calc(3.28 * var(--scale));
+      --headline-height: calc(2.085 * var(--scale));
+      --phone-width: min(74vw, 46 * var(--svh));
+      --space-above: max(18px, env(safe-area-inset-top));
+      --name-height: max(28px, 0.2 * var(--scale));
+      --space-below-name: clamp(14px, 2.4 * var(--svh), 30px);
+
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      overflow: clip;
+      min-height: calc(100 * var(--svh));
+      padding: var(--space-above) var(--pad) 0;
+      display: grid;
+      grid-template: auto auto 1fr / minmax(0, 1fr);
+    }
+
+    .name {
+      position: relative;
+      z-index: 2;
+      height: var(--name-height);
+      width: auto;
+      justify-self: start;
+    }
+
+    .intro {
+      position: relative;
+      z-index: 2;
+      font-size: max(1.0625rem, 0.15 * var(--scale));
+      padding-top: var(--space-below-name);
+    }
+
+    /* Both headlines sit in the same place, and one shows at a time. */
+    h1 {
+      display: grid;
+      width: var(--headline-width);
+      height: var(--headline-height);
+      font: 400 calc(0.695 * var(--scale))/1 calm, "Times New Roman", serif;
+      letter-spacing: -0.012em;
+      white-space: nowrap;
+    }
+
+    h1 span {
+      grid-area: 1 / 1;
+      transform-origin: 0 30%;
+      transition:
+        opacity 0.16s,
+        transform 0.5s cubic-bezier(0.2, 1.4, 0.4, 1),
+        visibility 0s 0.16s;
+    }
+
+    h1 .found {
+      font-size: calc(1.01 * var(--scale));
+      line-height: 0.95;
+    }
+
+    /* "There they are." grows from the size of the first headline. */
+    .js:not(.cleared) h1 .found {
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(0.69);
+    }
+
+    .cleared h1 .found {
+      transition-delay: 0.24s, 0.24s, 0s;
+    }
+
+    .cleared h1 .lost,
+    :root:not(.js) h1 .lost {
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(1.1);
+    }
+
+    .intro p {
+      max-width: min(100%, max(var(--headline-width), 17em));
+      margin: 0.75em 0 0.95em;
+      line-height: 1.35;
+      text-wrap: balance;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6em 0.85em;
+    }
+
+    .actions small {
+      font-size: max(0.8em, 13px);
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+
+
+    /* The phone */
+
+    .phone {
+      position: relative;
+      z-index: 0;
+      justify-self: center;
+      width: var(--phone-width);
+      min-height: calc(1.28 * var(--phone-width));
+      margin-top: 2.3em;
+    }
+
+    .phone > svg {
+      overflow: visible;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: auto;
+      font-family: system-ui, sans-serif;
+      cursor: pointer;
+    }
+
+    .phone text {
+      fill: #0c1014;
+    }
+
+    .phone .faint {
+      fill: #6a717a;
+    }
+
+    .screen {
+      transition: transform 0.5s cubic-bezier(0.3, 0, 0.1, 1);
+    }
+
+    .phone.show-messages .home {
+      transform: translateX(-402px);
+    }
+
+    .messages {
+      transform: translateX(402px);
+    }
+
+    .phone.show-messages .messages {
+      transform: none;
+    }
+
+    .icon {
+      fill: none;
+      stroke: #0c1014;
+      stroke-width: 2;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+
+    .phone:not(.show-messages) .home-tab,
+    .phone.show-messages .messages-tab {
+      fill: #0c1014;
+    }
+
+    .story {
+      transform-box: fill-box;
+      transform-origin: 50% 50%;
+    }
+
+    .cleared .story {
+      animation: pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+      animation-delay: calc(0.5s + 0.09s * var(--i));
+    }
+
+    @keyframes pop {
+      from {
+        transform: scale(0.3);
+      }
+    }
+
+
+    /* The pile on top of it. The script makes the cards. */
+
+    .pile {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .card {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 11em;
+      border-radius: 0.9em;
+      overflow: hidden;
+      background: var(--cream);
+      box-shadow: 0 0.12em 0 #16242c33, 0 0.6em 1.4em #16242c38;
+      font-weight: 600;
+      line-height: 1.25;
+      will-change: transform;
+    }
+
+    .card p {
+      display: flex;
+      align-items: center;
+      gap: 0.45em;
+      padding: 0.65em 0.7em;
+      font-size: 0.87em;
+      white-space: nowrap;
+    }
+
+    .card i {
+      flex: none;
+      width: 1.5em;
+      height: 1.5em;
+      border-radius: 50%;
+      background: #b07f1e;
+    }
+
+    .card svg {
+      width: 100%;
+      height: 10.5em;
+    }
+
+    .card .post-icons {
+      width: 5.6em;
+      height: 1.5em;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linejoin: round;
+    }
+
+    .card .shop {
+      justify-content: space-between;
+      background: var(--ink);
+      color: var(--mustard);
+    }
+
+    .card b {
+      display: block;
+      font: 700 2.6em/0.92 narrow, Impact, sans-serif;
+    }
+
+    .reel {
+      background: var(--ink);
+      color: var(--cream);
+    }
+
+    .reel svg {
+      height: 12.5em;
+    }
+
+    .reel b {
+      padding: 0.32em 0.32em 0.5em;
+    }
+
+    /* The play button */
+    .reel::after {
+      content: "";
+      position: absolute;
+      right: 0.7em;
+      top: 0.7em;
+      width: 2em;
+      height: 2em;
+      border-radius: 50%;
+      background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%23fff6dc' d='m7.5 5.5 7 4.5-7 4.5z'/%3E%3C/svg%3E");
+    }
+
+    .why {
+      background: var(--ochre);
+    }
+
+    .why b {
+      padding: 0.4em 0.4em 0.5em;
+    }
+
+
+    /* The needle: .sway swings it, and .rope moves it up and down. */
+
+    .pull {
+      --needle-height: calc(0.833 * var(--headline-height));
+      --needle-width: max(56px, 0.325 * var(--needle-height));
+      --label-size: max(min(1rem, 4.7vw), 0.125 * var(--scale));
+
+      display: none; /* it does nothing without the script */
+      position: absolute;
+      z-index: 3;
+      top: 0;
+      right: calc((100% - var(--pad) - var(--headline-width) - var(--needle-width)) / 2);
+      width: var(--needle-width);
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: 700 var(--label-size)/1.15 system-ui, sans-serif;
+      cursor: grab;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .js .pull {
+      display: block;
+    }
+
+    .pull:active {
+      cursor: grabbing;
+    }
+
+    .sway {
+      display: block;
+      /* The label ends where the headline does. */
+      padding-top: calc(
+        var(--space-above) + var(--name-height) + var(--space-below-name)
+        + 0.167 * var(--headline-height) - 2.7 * var(--label-size)
+      );
+      transform-origin: 50% calc(-55 * var(--svh)); /* it hangs from a point above the screen */
+      animation: sway 3.4s ease-in-out infinite alternate;
+    }
+
+    .rope {
+      position: relative;
+      display: block;
+      padding-bottom: 12px;
+    }
+
+    /* The thread it hangs from */
+    .rope::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% - 3px);
+      width: calc(0.0145 * var(--needle-height));
+      height: 120vh;
+      margin-left: calc(-0.00725 * var(--needle-height));
+      background: currentColor;
+    }
+
+    .rope svg {
+      height: var(--needle-height);
+      width: calc(0.3254 * var(--needle-height));
+      margin: auto;
+      overflow: visible;
+    }
+
+    .rope b {
+      display: block;
+      margin: 0.4em -0.4em 0;
+      white-space: pre;
+    }
+
+    /* It tugs now and then, until someone touches it. */
+    .js:not(.touched) .rope {
+      animation: tug 4s 1.2s ease-in-out infinite;
+    }
+
+    @keyframes sway {
+      from {
+        transform: rotate(-0.5deg);
+      }
+
+      to {
+        transform: rotate(0.5deg);
+      }
+    }
+
+    @keyframes tug {
+      0%,
+      70%,
+      100% {
+        transform: none;
+      }
+
+      77% {
+        transform: translateY(20px);
+      }
+
+      84% {
+        transform: translateY(-4px);
+      }
+
+      90% {
+        transform: translateY(9px);
+      }
+    }
+
+
+    /* Wide windows: the words and the needle on the left, the phone on the right */
+
+    @media (min-aspect-ratio: 1/1) {
+      .hero {
+        --scale: max(44px, min(13vw, 21 * var(--svh), (100 * var(--svh) - 256px) / 2.085));
+        --phone-width: clamp(190px, 41 * var(--svh), 27vw);
+        --pad: max(5vw, (100vw - 200 * var(--svh)) / 2, env(safe-area-inset-left));
+
+        grid-template: auto 1fr / auto 1fr;
+        column-gap: 9vw;
+      }
+
+      .intro {
+        align-self: center;
+        padding: 1.2em 0 calc(4 * var(--svh));
+      }
+
+      .phone {
+        grid-area: 1 / 2 / 3 / 3;
+        align-self: start;
+        margin-top: max(10px, (100 * var(--svh) - 2.108 * var(--phone-width)) / 2 - 18px);
+        min-height: 0;
+        aspect-ratio: 426 / 898;
+      }
+
+      .pull {
+        --needle-height: calc(1.9 * var(--scale));
+
+        right: auto;
+        left: calc(var(--pad) + var(--headline-width) + max(4.5vw, 40px) - var(--needle-width) / 2);
+      }
+
+      .sway {
+        padding-top: calc(5 * var(--svh) + 18px);
+      }
+    }
+
+
+    /* ---------- What goes and what stays ---------- */
+
+    .list {
+      --word-size: calc((100vw - 2 * var(--pad)) / 2.72);
+
+      background: var(--ink);
+      color: var(--cream);
+      padding: clamp(48px, 11vw, 150px) var(--pad);
+    }
+
+    .list div {
+      padding-bottom: 1.6em;
+    }
+
+    .list dt {
+      position: relative;
+      width: max-content;
+      font: 700 var(--word-size)/0.84 narrow, Impact, sans-serif;
+      color: var(--mustard);
+    }
+
+    .list dd {
+      margin-top: 0.7em;
+      font-size: max(1.15em, 0.095 * var(--word-size));
+      max-width: 21em;
+      text-wrap: balance;
+    }
+
+    /* Words with a letter that hangs below the line */
+    .tailed + dd {
+      margin-top: calc(0.12 * var(--word-size) + 0.5em);
+    }
+
+    .gone dt {
+      color: #7b7248;
+    }
+
+    /* A sentence that moves to the next line in one piece */
+    .phrase {
+      display: inline-block;
+    }
+
+    .faces,
+    .chat {
+      display: flex;
+      align-items: center;
+      margin-top: 0.7em;
+    }
+
+    .faces {
+      gap: min(1.6vw, 0.7em);
+    }
+
+    .faces svg {
+      flex: 0 1 4em;
+      min-width: 0;
+      height: auto;
+      aspect-ratio: 1;
+      padding: 3px;
+      border: 3px solid transparent;
+      border-radius: 50%;
+      background:
+        linear-gradient(var(--ink), var(--ink)) padding-box,
+        linear-gradient(45deg, #ffc94d, #ff6a3d 35%, #e8357c 70%, #b03bd1) border-box;
+    }
+
+    .chat {
+      flex-wrap: wrap;
+      gap: 0.6em 1.1em;
+      font-size: 0.87em;
+    }
+
+    .chat span {
+      display: flex;
+      align-items: center;
+      gap: 0.5em;
+    }
+
+    .chat svg {
+      flex: none;
+      width: 2.7em;
+      height: 2.7em;
+    }
+
+    .chat q {
+      quotes: none;
+      padding: 0.5em 0.95em 0.55em;
+      border-radius: 1.3em;
+      background: #2c414c;
+    }
+
+
+    /* The thread that sews a word out, and .runner, the needle that leads it.
+       The script adds .sewn when the word scrolls into view. */
+
+    .thread {
+      position: absolute;
+      left: -0.08em;
+      top: 0.33em;
+      width: calc(100% - 0.33em); /* up to the eye of the needle */
+      height: 0.3em;
+      overflow: visible;
+      fill: none;
+      stroke: var(--cream);
+      stroke-width: 0.035em;
+      stroke-linecap: round;
+    }
+
+    .thread path {
+      vector-effect: non-scaling-stroke;
+    }
+
+    .runner {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .runner svg {
+      position: absolute;
+      right: -0.28em;
+      top: 0.395em;
+      width: 0.095em;
+      height: 0.84em;
+      margin-right: 0.74em;
+      color: var(--cream);
+      transform: rotate(-90deg);
+      transform-origin: 50% 0;
+    }
+
+    .js .sew .thread {
+      clip-path: inset(-40% calc(100% + 0.33em) -40% -5%);
+      transition: clip-path 1s cubic-bezier(0.5, 0, 0.2, 1);
+    }
+
+    .js .sew .runner {
+      transform: translateX(-100%);
+      opacity: 0;
+      transition:
+        transform 1s cubic-bezier(0.5, 0, 0.2, 1),
+        opacity 0.1s;
+    }
+
+    .js .sew.sewn .thread {
+      clip-path: inset(-40% -0.03em -40% -5%);
+    }
+
+    .js .sew.sewn .runner {
+      transform: none;
+      opacity: 1;
+    }
+
+    @media (min-aspect-ratio: 1/1) {
+      .list {
+        --word-size: min(15vw, 27 * var(--svh));
+      }
+
+      .list div {
+        display: grid;
+        grid-template-columns: calc(3.05 * var(--word-size)) minmax(0, 1fr);
+        align-items: center;
+        padding-bottom: calc(0.3 * var(--word-size));
+      }
+
+      .list div:last-child {
+        padding-bottom: calc(0.1 * var(--word-size));
+      }
+
+      .list dd,
+      .tailed + dd {
+        margin: 0;
+        font-size: 1.3em;
+      }
+
+      .chat {
+        font-size: 0.75em;
+      }
+
+      .faces {
+        margin-top: 0.5em;
+      }
+
+      .faces svg {
+        flex-basis: 2.5em;
+      }
+    }
+
+
+    /* ---------- Get Needles ---------- */
+
+    .get {
+      padding: clamp(48px, 9vw, 130px) var(--pad);
+    }
+
+    h2 {
+      font: 700 min((100vw - 2 * var(--pad)) / 3.2, 16vw + 30px)/0.86 narrow, Impact, sans-serif;
+    }
+
+    h3 {
+      font: 700 3.3em/0.9 narrow, Impact, sans-serif;
+      margin-bottom: 0.42em;
+    }
+
+    /* The QR code is for computers, where the Android file is no use. */
+    .qr {
+      display: none;
+    }
+
+    @media (min-aspect-ratio: 1/1) and (min-width: 900px) and (hover: hover) {
+      .get-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: end;
+      }
+
+      .qr {
+        display: block;
+        width: clamp(150px, 13vw, 300px);
+        font-size: max(0.8em, 14px);
+        text-align: center;
+        white-space: nowrap;
+      }
+
+      .qr svg {
+        margin-bottom: 0.6em;
+        shape-rendering: crispEdges;
+      }
+    }
+
+    .platforms,
+    .notes {
+      display: grid;
+      gap: 2.4em clamp(28px, 6vw, 120px);
+    }
+
+    @media (min-width: 640px) {
+      .platforms {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .notes {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .platforms {
+      margin-top: clamp(28px, 4vw, 64px);
+    }
+
+    .platforms .btn {
+      font-size: 1.2em;
+    }
+
+    .platforms p {
+      margin-top: 1em;
+      max-width: 26em;
+    }
+
+    .platforms ol {
+      margin-top: 1em;
+      padding-left: 1.2em;
+      max-width: 26em;
+    }
+
+    .platforms li {
+      margin-top: 0.4em;
+    }
+
+    .platforms p,
+    .platforms li,
+    .notes p {
+      text-wrap: pretty;
+    }
+
+    /* The script adds .is-iphone, so iPhone visitors see their steps first. */
+    .is-iphone .iphone {
+      order: -1;
+    }
+
+    .notes {
+      margin-top: clamp(40px, 6vw, 90px);
+      padding-top: clamp(24px, 3vw, 44px);
+      border-top: 3px solid;
+      font-size: max(0.88em, 1rem);
+    }
+
+    .notes b {
+      display: block;
+    }
+
+
+    /* ---------- Footer: the N from the app's loading screen, stretched to fit any window ---------- */
+
+    footer {
+      position: relative;
+      height: clamp(430px, 128vw, 86 * var(--svh));
+      min-height: 430px;
+      background: var(--ink);
+      color: var(--mustard);
+      overflow: hidden;
+    }
+
+    .big-n {
+      --needle-width: clamp(11px, 1.7vw + 5px, 30px);
+
+      position: absolute;
+      inset: 44px max(9vw, 34px) 96px;
+    }
+
+    .big-n svg {
+      position: absolute;
+    }
+
+    .big-n .stem {
+      width: var(--needle-width);
+      height: 100%;
+      top: 0;
+    }
+
+    .big-n .left {
+      left: 0;
+    }
+
+    .big-n .right {
+      right: 0;
+      transform: rotate(180deg);
+    }
+
+    .big-n .thread {
+      left: calc(var(--needle-width) / 2);
+      right: calc(var(--needle-width) / 2);
+      top: 12%;
+      width: calc(100% - var(--needle-width));
+      height: 76%;
+      stroke: currentColor;
+      stroke-width: clamp(3px, 0.45vw, 8px);
+    }
+
+    .js .big-n.sewn .thread {
+      clip-path: inset(-5%);
+    }
+
+    .footer-name {
+      position: absolute;
+      left: calc(max(9vw, 34px) + 11%);
+      bottom: calc(96px + 9%);
+      width: clamp(96px, 27vw, 420px);
+      height: auto;
+    }
+
+    footer p {
+      position: absolute;
+      left: var(--pad);
+      right: var(--pad);
+      bottom: max(28px, env(safe-area-inset-bottom));
+      text-align: center;
+      font-size: max(0.8em, 14px);
+    }
+
+
+    /* ---------- Mouse users, and people who ask for less motion ---------- */
+
+    @media (hover: hover) {
+      .btn:hover {
+        transform: translateY(-2px);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+
+      *,
+      ::before,
+      ::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+  </style>
+
+  <!-- The fonts come last because each is one very long line. They are cut-down copies of Roboto Flex (narrow)
+       and Fanwood Text (calm, with only the letters of the two headlines). See font-licence.txt. -->
+  <style>
+    @font-face {
+      font-family: narrow;
+      font-weight: 700;
+      src: url(data:font/woff2;base64,d09GMgABAAAAABO8AAsAAAAAI3AAABNvAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAZAE2AiQDgigTkkgEIAWDWgcgyqhwy4EWG60io6KOclpYEYWsC/7TgTxi7P8GVZpAgoNUtjSKQJWt6OyhY+Vz/l6rk5HfEn/uKmW93B85QpLZn3DOf++S3F2kqYYW0eJzTDbESwWxGWMmjIkIWvbNhH3vNzcCRXBIzn3p/FSqyHOr3FI6eURCFuIEJBTf/9WZVpxYuTsHdLLs0IHzYyvA35JKjGtfV4a3d6JhBdy6bJ22tAMABP5DyQ4psAFhHvAokcjb7Vc7fn/GtlDyQgXbb9BE3wN//G0ZwLNiA++wRyylvyLNAviP/4Fzbk23FU6j4lkgEcly4xMc/vWMcaKpRdCo5O7nQf/9sp/9t5okadx3IcsxDil3h3j3EIPDvRqh1iIsyiFRoJFkicZJ/v+5V5ublCC/gOqrAgtHypAxzXv5dG+gBCnTAFHNAqsKN0DOkPWErJyd25kwckKrQb/5Iqd5LaUZmGVBxK9tq5yBLq3XgQxDMxhD9qIpRh8vvwPEySUPAQLyk3QDgO/pY/A95Mx0eHE9mv+J8Wehwko6KNuXTWkA8wX8nruLv0nkbRKSiJDc14i6XzvY+BYiWYaZSs0z39q9WP7fhSPddLM/Vlp9/0X3t3P7dq1bNfkzG9CLGS7gp/UWyv4AYfFrgK0p/4y5yKvIkRuFNxk8Jtulna/eX+PvNJEKKHNDAG+lzF6QXV6sSDgWcHshdfygrRd5sfskVkpZSnxFXdQ556L/L2T7lO7q+y5o070vg+7H0QXaLLC6Za8N1Om7MuTdAoIl/XhW1DrotfL+orLzqUBmPlhfA9k+jQVTaF/by6gFcQLVUQPK+GynceLxhAmC8iXNjVE3/37dtlybNv/WiVYSv3ut+GT/19EgiQT4AOp4p3oumPrPvKkSPXXGDqKXkwEgkM8BZ5AC8MUCEMiNxsZ4UATV4zSoabRYq8D2PBLi4oI8IKISBjdGt4mBhMzyITXY7vKuma+b/jCd9qZljw3BlW7IrOWpolZt+lz4uuQT2/7dGLA10l35nyJWHizqBtQHAAAAAAAAAAAAXu/Qau3egr1nHyzxwAxrRLbSF/mnIolMq74NLGaZhgkVG1yRKaup+mA5B2mpTFR5P+ztgQ6A8muqYn+QkzSPSKj+TH8tUzuZHvLMzSudT6y/vfFPv9qEhogpPvY8rF8jkDwq3bdpmahQhv4lXoxXiGqxrdY7NgQ3fkFosTJWWfg8+nrn7fqTjCttA8+20kmZVXiW4iwq5nPn68PHr1h+DURcCATy1jH2aOozQOOqjt95F7bkteBmTHoh/1FEqo+8Xf9s33e2kdcRiUgwsDWyICYho6SeUTeU6NrUNzR2AzF3dfYgchL/xCqLDZ67IT4uGDwYHRGTkJlvUqRMUKV2tnv7k8+3r5vvVj6w/X3gxp+uVqgfaPwFnIgdnOv5Se6ggJS2KqZBMEoSOxIySmpbPS/AEMZvqJ9qxIGYiBWc8PyuX6qsDb6NosSOhIySetbFyOUp2co0DgIxsZXWa2zwnIVAXIhfILdVWqRL5Al5+frsK+Nn9YbGTSDmLmQPInvxp1aE7Xk+BOKCnKmwVkEG6XKiFUQHDM32sbxBx4SQyCd2JKZXZm8pwPJ2Kt7qemqu6+w3SCeJRDfonlzz9TVW027QlmsygYmZJrfCV5T7MfqySWBGQ41N75k2EhMaA0fX6Iu1RD2tsixVy46x67TjVp+XeilIEwQxLrQ/4BLdrJazGiWpJzlVyuXViveYy6uxXwaHRRii1cEl0iqxVUNSpQUi3KJdxXvMUN+aNdKqDYgw5qz6W6DWR72rRq9YMaMOJHPN1MghagghNOqIfr5ESShrMCgAAAAAUMwOA0tfyahfkoRZZLVOHWbl3lTzeY4MBh+AvNjGzQfDJfnkVyk8RnG+x4Tu1WNRnF/Ri/9ji5xh/lxXME2Fk7OPq42VtTuWTqVxrh4ntehhuadr3Qerap+ef2P1XXt7zAxhZB7u3T7lm9sYvIH8tbuzG59CsbLJ7MdUNutD+nrsUx0LXYtSXjiHHXeU+oEScfnNC/M4qzd0NHGl1PgyvIdWHvapFS1YVk5BaWCkod2jHj08slcmHdkOtW3MknQT6eAamcZYPyHoy7D2PpDMtWv1/lmCF2VOzXJ8ragM4BJ5CASwhSFb8Zc8NFkDhNLrxUWA08AOzx/rJK47hbkcpnOW5ODpnPx1wi3daVptz0tO4fcAgOSwg7wCMwq9qLNJcKg3JVaJNkZrhTSP4fIDjnb6p///Y194DmOUyk3+xdvIWiE7v8ZZY172zf2SmMr7PXcbMU4UdcY12oNPff5nrr5kT7ZZulRCcnPuxqr6xvKb+ZNL8Pj0dZndUqkdHU6tD04BoNj5BY4vAhJoQ6NALJ6V1uEvZ1dWAgAgbHVPFyWDrkBrpUB4Dh414t456h1iY9qtHQnKAuT2WX8aAAHsQAXBv48+GwVAauqxro8L1KHO6pkVZ9yXiqPtOeN+O5kWKsiLoPEIU61YM6qdTIQzM89JSXdbGit7WsdbR6hO43u7Y3lHx3LsW93WucI8iBfFqWqcuTzG1QBxgDvkSaBgCzKgRuHtq848NECerAiXQp7zmrwI0VaooPU+UL2Bon8ggWPFztwybA02tZ+kbmpTTw1fnb+xtaOtrbe93etV6v3t3slfAIBYqCYvwjQsysf2pELvyvAK/OBbS0lXCmhHQ6Alc67W2OVrCB4XHcziSeuwPHXS4Ss629as6WlWiKWhdnl7e2tbMJF7awol6Us82uDOR68EAEQA3pAI6HyfgG0kK6DeQhT0nPNPXo31S7W1mTYlETM0ctRy618Muk4eqvSEpVGpLsoKc2Vouwv01xTkD5ANXOov1rxStM8g5p/2QygpGhUNCYeu6e5YP7Z3haIdPmEe1r3G4pW++Nn5MwCAlFBHXoRk0CbJUN0xcrUQfLPz6VuQlFJDaW1u6Cy5NKtCWBwRrBahuNYiJx5di86b+leOnmht21jeGmxZlI2Hqh8OauIewXrtW4AsAE9JZJmvkatQYOfzSvP1M8m8kycABGLcoNv2m/huKVWPdQqHugP71sg/QDHdQbrzvM70aqW68wx/bNlvvxTjJeZhghQlRRufWNvXu35hjYa2eXvWtnetbC1jRG1oqk+Tz1K9pL/BU95cE1e1EJVafhGSpDaChefVeEeje+2pE9I2+LKjNp4cmDR1+B4I88MOVk65ft1b027qXwkAQKhlp9wAnL3LTPt+a/NWeF8uuKIWR0uiiDjfM5zk6tfKModZ3+We+xnEHtfcVYc70WaHtzo61JUwJBccf57gXU3kJeDSPQprnnCqZbQDlthnR2qctju7vSd77TGFL6e3xGc88sSWw4NtzQF/6ni8WW+F7Mlv8GKtsnwe90xPBtXVg87eks21oQYAAJICfCYRsLCDZci1NuhfLv8iXidKyJzpQgkJUoweDUwID8k34BrXUU3rcU3OJZHJyDoAgQ7wjkTAyiMZbOlaC7hiUecVPngL+qWNHbPrtWjLvA9DiqLJFkVVZMXSu7GnXkZlXtuizsmbnkmqrE4j3vujayriLNS1sUbyEiSEGgW7n5hIXB4ujL1aR8AXHJGsEmUSHQ00t7Q+tWHJop5d57o0LQYvMCyK7dLxYOeK1QBAOMB9i8wZiFGXGWpklO/9yuruet9NQ7KiKlr/CjQ2bJ68Gd9GI3Zy3OO2ABALVlENLQrU6xPm/9nU17f+98GLB8OD+Q6AH0TZYGHucEND6CNMHjxrML7ZryB5BZKCDKtGMdLY89KHl9wVrGjRrjSQMZkxGwsHQm2tT/cvKy6T4v4LZGZx42UxutXT297ZtXQDUA54QPZKhI58ODmsk2CG+Q6JmL+glTZcJgkzQP6MM0hkFDWHymUngB7FgOnwLc80XNQ6zmx08NJQV8dq4ph8Nc6iRi8AyeGHzgSTOdAb5mgzPfxoOCc8ceGBBY8Q9txzk8XE/ioNmCKpiJGd+Ze+8UEyF3QL/kvJ8yRaoecLHvEzT872Ci5qeJNY2l7LKVFAwX3EIyASIey5PZMgwexbsFmqkOKUm3dhk1TJeZVo3kMi5lrRRohNxHNkk9xWkqguYcw7PQFxlTvVh5BwTDs6jMjQewLbpHwu51DzJhIxL5QKThbDlaM5JfSQl9TDOgGeU9cl3Z2twc5zmY3LVvbcqvXrV2HpqqVLV5nn4LjHavWYA/F5XVZ4ipY5unGsi30n6eejh5NqAvX1d4Z1XdG0t/rRMWAencKMnmXxFoBAa1tAa0PjjjsLjKTkdmt5e/FegqOP9BQeBX2AL6MKJzfRpS8Nrk3wXNJK9vvKv4Q1TVW1tLN9u83Vh052m9d+lNBamz05A3uTLAAtgOY108aQEY8CE69Hpm8KPpTbeHNT3npb3bHRw/XndhSsqs1NGXzw4u7mpct61+VWBjVZZGJ7R10gtKRmID8a9oeBF+61A3AkMKGNde2xw1T9GfXmx2Tu5GNkbjiktdDcD7YwKHSGu8PMQcPX97a2LSYJk29G21gplQ0ACKa+Nu3dD1o48hV7D223tox6kCBGkchkIXnGnM0MTTMovlIukJq5tn5g15Jn8iksSlmkseW8RI6Ycm7z2QZB0bMvhoS5BeMcgleSbHJft7mIPGNuFKcRMk3EU2Y/TZOkNIpnjAcAPjoYK2G1Sq/wDWgDG6r23D1a7b6zXa89Y8C+GRPwevMvlM215kt4NzoAceBVt3Z8nU2/6qM5T52xbigeCZLEc1b8iy+Yf9N4UYynyM1csGJwSLKlJDAlv8YmmLhlo/n9moGj+GnfoJkAhJhU4dOQbBYXMp4foIrj9Wy5jeARxYddeRrx/q2nC7PLcloko5IQqqoJ4WFRpdGBylFZ4dQmHW2otOWoLjI52iB6dfEKE5OZjCtybW1VltujqI6ebkw13mwXz5T80eQygF12L1c/0vjDc3UH1TTPSJv+QsMZGkHZwmWdRmm2oO9yX33MNKZO3v6cwhXHPVaF2b7ZQzk+A/HsdDPyPFue4jsblY6m2maCYUmjTKFjQr2voeOcUKC+smy1yxT7vVbO5Lllaxp8zc6plCrWtFdAcUnjqGrLuJmzPSV9On9WOZoeGpGSk7pLXnALJ8h0+Sxf0JGLJhHzQ9Vd77vjHofClecYU6g7UBWYYMig/GwTAobXU1Q6G3w+8bji5LIsqcu/8wXqO88ONYf8aporb39UtKBS1LE02BFq8GkFAO/vVVWJSZ7Z8gPjnhvLze+k3GOCqhNZdHCvsb7K9eeUnIGXicMuJyHbBNbY+Pd2kCH3UINPQoJsrWvhuhkIuNONxvAf1ltK05Q/pVyYm7KrfxzFlOSO0b1qNDXTXV4yc5hbZESmy6cl6+Jd+EC8ElPru7ypyZ6fOavp0RfbpKhZA9uGHGxIa2wdsnVjrzuK3MLGcjLqbTqCDZxzq3kaV8/pBzlMBQCCArh6V4FAQ6oDaRMvRx8b45mBLLk7i0ycnTJ7uHHmoJcm/6yula08Rj1njX1Lg2PYUK+nJWwOjLtsswH1Z+zOau7O/CvQ9mb8yUxOFTYh151Z7/+15L299BiX7KfVRu8NZ43ccfGOlm3YuAoHNIJLjwHw3wIutBIONxx2yVL8H0YgeZnyVHvT3xr5bWIPFxmdmRW2pgUlPQl6U8MtW6p1s1a4V64UkqQXsCin6UWfbHYGdCgOPzZWc4nG+xEq11DHtnq1ocIH12+wjun2cHu8vFFmZZxydnYgGAxc0uj3N3IHj0MP2Di36UaCqUbZIbGwrmpv/mTidNgRPTGmu0T3w9BBIcFX3o4nXlG5Jmtq8Lix5gMAxDI1dTyPCLs8nzBxCiqYOUcxNTQupST0pPw/uz+8lZ/V7LM6PiWHY9VoC771zi3kZ7ZxJvjEU2DnmKZapt9pnLk1WaOCrtjdzgh6DS9N9hDB46hbgKTgxGcgE+wQV/AtE1Q1zyN6p28wUzlclWVKvk15PxbUVcxttgqJKFJ5LKVwxaZgyUpR5Mx3ZFtCb7BsTV3JhqiC212lqjPJAgACplRk8SAwQAsq4NLoylC/EBD00UcdxVrEM5LMFMshjk1bzZsKixxpHSE2gwz3S5Z3rBpPg1NcEWuYM+6f2sysjEbHwZExZBY21pXTq7qJeNq8j3OuYyVgDZ7gxMgXqwUqsrkl8Y/6dngIPmeLxgmzCideYzpjOn8V8qQAf+EEK9fNPQRBlHKkJSJHzlRvd6QQPbtq1kWR0YXuVVEVRPcL+ZHYEe3kR5z4immIGvvqa6YQotKvgVQBnuHEuA8yJhVlGc4geMEZGemDFXT/gUpxz2ZL8dB2tewKBR1Xy7eY37DL0MWuBMBOITE4ATFqs5YhWs1p2z+g7ObdaZs6XTs2uFOECOje3orUk8DL049TuXMtvhyRDc6j5KdMn1SZnpEAiQC3cMIKyEbBeaiIfH7nZLBz8w+9O37QGac8z8GEIGPb1RLZ7+9r+HmWzb6tCFORtrQlvm6dKrBe+DT9a9KttXZbY13QLb3Zl3RswuV4Fj6Fb5Io0kBWk5PkMfK5ECVUCcuFncKQ8IDwsvC+8LdoExPEVnGneJn4iPiz5JEC0hJpr3Se9KL0I9VoEl1MR+h99EvmYEVsOzuH3cLeZr8yk8/mIb6dX8Pf5L/LM+VWebM8Jj8mf6roSopSBAAA) format("woff2");
+    }
+
+    @font-face {
+      font-family: calm;
+      src: url(data:font/woff2;base64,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) format("woff2");
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Tells the styles that scripts work, before anything is drawn -->
+  <script>document.documentElement.classList.add('js')</script>
+
+  <!-- ---------- Drawings, one per line. The page places them with <use>. ---------- -->
+
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="story-ring" x1="0" y1="1" x2="1" y2="0">
+        <stop stop-color="#ffc94d"/>
+        <stop offset=".35" stop-color="#ff6a3d"/>
+        <stop offset=".7" stop-color="#e8357c"/>
+        <stop offset="1" stop-color="#b03bd1"/>
+      </linearGradient>
+      <clipPath id="round"><circle cx="33" cy="33" r="33"/></clipPath>
+      <clipPath id="glass"><rect width="402" height="874" rx="60"/></clipPath>
+    </defs>
+
+    <!-- The name, with needles for the stems of the d and the l -->
+    <symbol id="wordmark" viewBox="0 0 136 30"><path fill="currentColor" d="M0,27.45L0,8.75L2.22,8.75L2.22,13.9L1.86,13.07Q2.75,10.97 4.71,9.78Q6.66,8.59 9.41,8.59Q11.71,8.59 13.42,9.47Q15.13,10.36 16.1,12.13Q17.07,13.9 17.07,16.58L17.07,27.45L14.76,27.45L14.76,16.81Q14.76,13.77 13.26,12.22Q11.75,10.67 9.02,10.67Q6.96,10.67 5.45,11.5Q3.93,12.33 3.12,13.87Q2.31,15.41 2.31,17.59L2.31,27.45ZM32.12,27.61Q29.23,27.61 27.03,26.39Q24.83,25.17 23.59,23.01Q22.35,20.86 22.35,18.09Q22.35,15.31 23.53,13.17Q24.7,11.03 26.77,9.81Q28.84,8.59 31.44,8.59Q34.04,8.59 36.08,9.79Q38.12,10.98 39.29,13.12Q40.46,15.26 40.46,18.07Q40.46,18.21 40.45,18.4Q40.44,18.59 40.42,18.77L24.09,18.77L24.09,17.02L39.2,17.02L38.27,17.75Q38.29,15.68 37.4,14.06Q36.51,12.44 34.97,11.51Q33.44,10.58 31.44,10.58Q29.46,10.58 27.91,11.51Q26.36,12.44 25.48,14.07Q24.61,15.7 24.61,17.81L24.61,18.2Q24.61,20.36 25.57,22.03Q26.53,23.7 28.25,24.63Q29.96,25.57 32.17,25.57Q33.92,25.57 35.42,24.95Q36.92,24.32 37.97,23.05L39.28,24.56Q38.03,26.06 36.18,26.84Q34.33,27.61 32.12,27.61ZM53.8,27.61Q50.91,27.61 48.71,26.39Q46.51,25.17 45.27,23.01Q44.03,20.86 44.03,18.09Q44.03,15.31 45.21,13.17Q46.38,11.03 48.45,9.81Q50.52,8.59 53.12,8.59Q55.72,8.59 57.76,9.79Q59.8,10.98 60.97,13.12Q62.13,15.26 62.13,18.07Q62.13,18.21 62.13,18.4Q62.12,18.59 62.1,18.77L45.77,18.77L45.77,17.02L60.88,17.02L59.95,17.75Q59.97,15.68 59.08,14.06Q58.19,12.44 56.65,11.51Q55.12,10.58 53.12,10.58Q51.14,10.58 49.58,11.51Q48.03,12.44 47.16,14.07Q46.28,15.7 46.28,17.81L46.28,18.2Q46.28,20.36 47.25,22.03Q48.21,23.7 49.92,24.63Q51.64,25.57 53.85,25.57Q55.6,25.57 57.09,24.95Q58.59,24.32 59.65,23.05L60.96,24.56Q59.71,26.06 57.86,26.84Q56,27.61 53.8,27.61ZM75.17,27.61Q72.45,27.61 70.32,26.39Q68.18,25.17 66.94,23.01Q65.71,20.85 65.71,18.09Q65.71,15.29 66.95,13.16Q68.19,11.03 70.32,9.81Q72.44,8.59 75.17,8.59Q77.89,8.59 80.04,9.81Q82.19,11.03 83.41,13.16Q84.63,15.29 84.63,18.09Q84.63,20.86 83.41,23.01Q82.19,25.17 80.04,26.39Q77.89,27.61 75.17,27.61ZM75.17,25.57Q77.22,25.57 78.84,24.63Q80.45,23.7 81.38,22Q82.31,20.3 82.31,18.09Q82.31,15.84 81.38,14.17Q80.45,12.49 78.84,11.56Q77.22,10.63 75.18,10.63Q73.14,10.63 71.53,11.56Q69.92,12.49 68.98,14.17Q68.03,15.84 68.03,18.09Q68.03,20.3 68.98,22Q69.92,23.7 71.53,24.63Q73.13,25.57 75.17,25.57ZM83.48,1C84.27,1 84.91,1.83 84.91,2.85C84.91,7.01 84.63,6.69 84.63,10.85C84.63,13.37 84.63,15.88 84.63,18.39C84.63,24.19 83.94,26.51 83.48,29.99C83.02,26.51 82.33,24.19 82.33,18.39C82.33,15.88 82.33,13.37 82.33,10.85C82.33,6.69 82.05,7.01 82.05,2.85C82.05,1.83 82.69,1 83.48,1ZM83.48,2.43C83.22,2.43 83.02,2.63 83.02,2.89L83.02,6.89C83.02,7.15 83.22,7.35 83.48,7.35C83.73,7.35 83.94,7.15 83.94,6.89L83.94,2.89C83.94,2.63 83.73,2.43 83.48,2.43ZM93.21,1C94,1 94.64,1.83 94.64,2.85C94.64,7.01 94.36,6.69 94.36,10.85C94.36,13.37 94.36,15.88 94.36,18.39C94.36,24.19 93.67,26.51 93.21,29.99C92.75,26.51 92.05,24.19 92.05,18.39C92.05,15.88 92.05,13.37 92.05,10.85C92.05,6.69 91.78,7.01 91.78,2.85C91.78,1.83 92.42,1 93.21,1ZM93.21,2.43C92.95,2.43 92.75,2.63 92.75,2.89L92.75,6.89C92.75,7.15 92.95,7.35 93.21,7.35C93.46,7.35 93.67,7.15 93.67,6.89L93.67,2.89C93.67,2.63 93.46,2.43 93.21,2.43ZM109.62,27.61Q106.73,27.61 104.53,26.39Q102.33,25.17 101.09,23.01Q99.86,20.86 99.86,18.09Q99.86,15.31 101.03,13.17Q102.21,11.03 104.28,9.81Q106.34,8.59 108.94,8.59Q111.55,8.59 113.59,9.79Q115.63,10.98 116.79,13.12Q117.96,15.26 117.96,18.07Q117.96,18.21 117.95,18.4Q117.94,18.59 117.92,18.77L101.59,18.77L101.59,17.02L116.7,17.02L115.78,17.75Q115.8,15.68 114.9,14.06Q114.01,12.44 112.48,11.51Q110.94,10.58 108.94,10.58Q106.96,10.58 105.41,11.51Q103.86,12.44 102.98,14.07Q102.11,15.7 102.11,17.81L102.11,18.2Q102.11,20.36 103.07,22.03Q104.04,23.7 105.75,24.63Q107.46,25.57 109.67,25.57Q111.42,25.57 112.92,24.95Q114.42,24.32 115.47,23.05L116.78,24.56Q115.54,26.06 113.68,26.84Q111.83,27.61 109.62,27.61ZM128.39,27.61Q126.08,27.61 124.02,26.94Q121.96,26.27 120.82,25.27L121.85,23.45Q122.97,24.34 124.75,24.97Q126.54,25.61 128.53,25.61Q131.28,25.61 132.5,24.73Q133.71,23.85 133.71,22.41Q133.71,21.34 133.05,20.73Q132.39,20.12 131.3,19.8Q130.22,19.48 128.91,19.27Q127.59,19.05 126.28,18.76Q124.97,18.46 123.89,17.92Q122.8,17.38 122.14,16.42Q121.48,15.47 121.48,13.88Q121.48,12.37 122.33,11.18Q123.17,9.98 124.8,9.29Q126.43,8.59 128.8,8.59Q130.6,8.59 132.41,9.07Q134.22,9.55 135.36,10.38L134.33,12.2Q133.12,11.35 131.68,10.97Q130.25,10.6 128.78,10.6Q126.21,10.6 125,11.51Q123.79,12.42 123.79,13.79Q123.79,14.92 124.45,15.55Q125.11,16.19 126.19,16.54Q127.28,16.88 128.59,17.1Q129.9,17.31 131.2,17.61Q132.5,17.9 133.59,18.43Q134.68,18.95 135.34,19.88Q136,20.8 136,22.36Q136,23.94 135.11,25.12Q134.22,26.31 132.53,26.96Q130.84,27.61 128.39,27.61Z"/></symbol>
+
+    <!-- The needle, and a slimmer one for the footer -->
+    <symbol id="needle" viewBox="-10.5 0 21 187"><path fill="currentColor" fill-rule="evenodd" d="M0 0C5.8 0 10.4 6 10.4 13.5 10.4 38.5 7.6 36.6 7.6 61.6V74.7C7.6 136.3 3 157.6 0 186.8-3 157.6-7.6 136.3-7.6 74.7V61.6C-7.6 36.6-10.4 38.5-10.4 13.5-10.4 6-5.8 0 0 0ZM-3.5 15.6v36a3.5 3.5 0 0 0 7 0v-36a3.5 3.5 0 0 0-7 0Z"/></symbol>
+    <symbol id="slim-needle" viewBox="-14 0 28 664" preserveAspectRatio="none"><path fill="currentColor" fill-rule="evenodd" d="M0 0C7.5 0 13.5 7.9 13.5 17.6 13.5 122 8.6 114 8.6 219V266C8.6 485 3.4 560 0 664-3.4 560-8.6 485-8.6 266V219C-8.6 114-13.5 122-13.5 17.6-13.5 7.9-7.5 0 0 0ZM-4.7 27.7V133.3a4.7 4.7 0 0 0 9.4 0V27.7a4.7 4.7 0 0 0-9.4 0Z"/></symbol>
+
+    <!-- Friends -->
+    <symbol id="layla" viewBox="0 0 66 66"><g clip-path="url(#round)"><path fill="#ffb27a" d="M0 0h66v66H0z"/><circle cx="33" cy="34" r="13" fill="#fff1c9"/><path d="M0 44q17-9 33 0t33-2v24H0z" fill="#e2645f"/><path d="M0 53q18-7 34 0t32-1v14H0z" fill="#a83e58"/></g></symbol>
+    <symbol id="omar" viewBox="0 0 66 66"><g clip-path="url(#round)"><path fill="#9fd0ee" d="M0 0h66v66H0z"/><path d="M-4 66 24 22l28 44z" fill="#43678c"/><path d="m24 22 9 14-6 3-4-3-5 4-3-4z" fill="#fff"/><path d="m26 66 22-31 24 31z" fill="#2c4a6b"/><path d="m48 35 6 8-5 2-4-2-3 1z" fill="#fff"/></g></symbol>
+    <symbol id="june" viewBox="0 0 66 66"><g clip-path="url(#round)"><path fill="#dcecc9" d="M0 0h66v66H0z"/><path d="M33 60V30" stroke="#3f7a4d" stroke-width="3"/><path d="M33 40C17 40 14 28 14 20c12 0 19 7 19 20z" fill="#5da469"/><path d="M33 33c0-13 7-19 19-19 0 11-5 19-19 19z" fill="#3f8a55"/><path d="M23 50h20l-3 16H26z" fill="#d9825b"/></g></symbol>
+    <symbol id="theo" viewBox="0 0 66 66"><g clip-path="url(#round)"><path fill="#f0dfc8" d="M0 0h66v66H0z"/><path d="M17 28h27v14a11 11 0 0 1-11 11h-5a11 11 0 0 1-11-11z" fill="#fff"/><path d="M44 31h3a6 6 0 0 1 0 12h-3" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M20 31h21v3H20z" fill="#7a4a2d"/><path d="M26 22q-3-4 0-8M34 22q-3-4 0-8" stroke="#c2a27e" stroke-width="2.5" fill="none" stroke-linecap="round"/></g></symbol>
+    <symbol id="mina" viewBox="0 0 66 66"><g clip-path="url(#round)"><path fill="#27305c" d="M0 0h66v66H0z"/><path d="M41 15a19 19 0 1 0 9 30A16 16 0 0 1 41 15z" fill="#f7e3a1"/><g fill="#fff"><circle cx="47" cy="24" r="1.6"/><circle cx="54" cy="35" r="1.2"/><circle cx="16" cy="18" r="1.3"/></g></g></symbol>
+    <symbol id="sami" viewBox="0 0 66 66"><g clip-path="url(#round)"><path fill="#ffd9d2" d="M0 0h66v66H0z"/><circle cx="33" cy="33" r="20" fill="#f58a3c"/><circle cx="33" cy="33" r="16.5" fill="#ffe0b0"/><path stroke="#f58a3c" stroke-width="2" d="M33 17v32M17 33h32M22 22l22 22M44 22 22 44"/></g></symbol>
+    <symbol id="club" viewBox="0 0 66 66"><g clip-path="url(#round)"><path fill="#cfd6f5" d="M0 0h66v66H0z"/><path d="M33 22c-6-4-13-4-19-2v26c6-2 13-2 19 2 6-4 13-4 19-2V20c-6-2-13-2-19 2z" fill="#fff"/><path d="M33 22v26" stroke="#7f8cc9" stroke-width="2"/><path d="M19 27q5-1 9 1M19 33q5-1 9 1M38 28q5-2 9-1M38 34q5-2 9-1" stroke="#a9b3df" stroke-width="2" fill="none"/></g></symbol>
+    <symbol id="me" viewBox="0 0 66 66"><g clip-path="url(#round)"><path fill="#d5d9e0" d="M0 0h66v66H0z"/><circle cx="33" cy="25" r="12" fill="#fff"/><path d="M10 66a23 23 0 0 1 46 0z" fill="#fff"/></g></symbol>
+
+    <!-- Pictures for the pile -->
+    <symbol id="cat" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path fill="#d9a93a" d="M-50-50h200v200H-50z"/><path fill="#16242c" d="M18 150V46l2-32 18 14h24l18-14 2 32v104z"/><path fill="#b07f1e" d="m26 25 8 7-7 5zM74 25l-8 7 7 5z"/><circle cx="36" cy="52" r="8.5" fill="#fff6dc"/><circle cx="64" cy="52" r="8.5" fill="#fff6dc"/><ellipse cx="37" cy="52" rx="2.4" ry="6.5"/><ellipse cx="65" cy="52" rx="2.4" ry="6.5"/><path fill="#efcb62" d="M46 64h8l-4 5z"/><path stroke="#fff6dc" stroke-width="1.6" d="m6 62 20 4M6 74l20-3M94 62l-20 4M94 74l-20-3"/></symbol>
+    <symbol id="shoe" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path fill="#f7de94" d="M-50-50h200v200H-50z"/><ellipse cx="50" cy="79" rx="44" ry="5" fill="#d9a93a"/><path fill="#16242c" d="M8 68V34q9 8 18-4l7-1q4 10 14 16l21 9q23 3 24 14z"/><path fill="#fff6dc" d="M7 66h86v3q0 8-8 8H15q-8 0-8-8z"/><path fill="#d9a93a" d="m33 62 11-15 8 4-7 11z"/><path stroke="#fff6dc" stroke-width="3" stroke-linecap="round" d="m35 37 8-7M41 43l8-7M48 48l7-6"/></symbol>
+    <symbol id="car" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path fill="#b07f1e" d="M-50-50h200v200H-50z"/><circle cx="72" cy="30" r="15" fill="#efcb62"/><path fill="#16242c" d="M-50 72h200v78H-50z"/><path fill="#fff6dc" d="M7 71V58q0-6 8-8l13-3 12-14q3-4 9-4h18q6 0 9 5l7 13 8 3q5 2 5 8v13z"/><path fill="#16242c" d="m36 47 9-11q2-2 5-2h7v13zM61 34h7q3 0 5 3l5 10H61z"/><g fill="#16242c" stroke="#fff6dc" stroke-width="3"><circle cx="28" cy="71" r="9"/><circle cx="75" cy="71" r="9"/></g></symbol>
+    <symbol id="burger" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path fill="#efcb62" d="M-50-50h200v200H-50z"/><path fill="#b07f1e" d="M16 46q0-28 34-28t34 28z"/><path stroke="#fff6dc" stroke-width="3" stroke-linecap="round" d="m34 32 3-2M48 26h3M63 31l3 2M55 37h2M42 38h2"/><path fill="#fff6dc" d="M12 48h76q-4 9-10 4-6 8-13 1-6 8-13 1-7 7-13 0-7 7-13-1-8 6-14-5z"/><rect x="14" y="56" width="72" height="14" rx="7" fill="#16242c"/><path fill="#b07f1e" d="M16 73h68v3q0 9-9 9H25q-9 0-9-9z"/></symbol>
+    <symbol id="gym" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path fill="#2c414c" d="M-50-50h200v200H-50z"/><g transform="rotate(-24 50 46)"><path fill="#d9a93a" d="M26 43h48v6H26z"/><g fill="#fff6dc"><rect x="14" y="26" width="10" height="40" rx="3"/><rect x="76" y="26" width="10" height="40" rx="3"/><rect x="25" y="32" width="7" height="28" rx="2.5"/><rect x="68" y="32" width="7" height="28" rx="2.5"/></g></g></symbol>
+    <symbol id="chart" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path fill="#f7de94" d="M-50-50h200v200H-50z"/><path fill="#d9a93a" d="M14 70h13v80H14zM33 58h13v92H33zM52 44h13v106H52zM71 30h13v120H71z"/><path fill="none" stroke="#16242c" stroke-width="6" stroke-linejoin="round" d="m10 60 22-16 15 7 36-35M64 15h20v20"/></symbol>
+    <symbol id="serum" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path fill="#d9a93a" d="M-50-50h200v200H-50z"/><circle cx="50" cy="52" r="37" fill="#efcb62"/><path fill="#fff6dc" d="M34 46q0-9 9-9h14q9 0 9 9v36q0 5-5 5H39q-5 0-5-5z"/><path fill="#f7de94" d="M57 37q9 0 9 9v36q0 5-5 5h-6V37z"/><path fill="#16242c" d="M43 12h14v25H43zM41 54h18v4H41zM41 62h12v4H41z"/></symbol>
+    <symbol id="palm" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path fill="#efcb62" d="M-50-50h200v200H-50z"/><circle cx="32" cy="46" r="17" fill="#fff6dc"/><path fill="#16242c" d="M-50 62h200v88H-50z"/><ellipse cx="80" cy="80" rx="42" ry="13" fill="#d9a93a"/><g fill="none" stroke="#6e4b12" stroke-linecap="round"><path stroke-width="5" d="M75 78q-3-28 4-47"/><path stroke-width="6" d="M79 31Q62 19 50 33M79 31Q68 9 53 13M79 31q1-20 16-21M79 31q14-10 23 5M79 31q8 6 6 18"/></g></symbol>
+    <symbol id="night" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path fill="#16242c" d="M-50-50h200v200H-50z"/><path fill="#fff6dc" d="M80 12a13 13 0 1 0 8 21A11 11 0 0 1 80 12z"/><path fill="#efcb62" opacity=".32" d="m58 44-34 8v26l36-16z"/><path fill="#fff6dc" d="m-50 64 74 4 8 22H-50z"/><circle cx="27" cy="62" r="12" fill="#d9a93a"/><path fill="#2c414c" d="M30 74q36-10 120-4v80H20z"/><path fill="#d9a93a" d="m60 74 4-14 7 2-3 13z"/><rect x="57" y="42" width="10" height="19" rx="2" fill="#fff6dc" transform="rotate(-10 62 52)"/></symbol>
+    <symbol id="post-icons" viewBox="0 0 66 18"><path d="M9 16C4 12.5 1.5 10 1.5 6.5A4 4 0 0 1 9 5a4 4 0 0 1 7.5 1.5C16.5 10 14 12.5 9 16ZM32 2a7 7 0 1 0 3.5 13l3.5 1-1-3.5A7 7 0 0 0 32 2ZM64 2 49 6.5l6 3.3 3.3 6z"/></symbol>
+  </svg>
+
+  <main>
+
+    <!-- ---------- First screen ---------- -->
+
+    <section class="hero">
+      <svg class="name" viewBox="0 0 136 30" role="img" aria-label="Needles"><use href="#wordmark"/></svg>
+
+      <div class="intro">
+        <h1>
+          <span class="lost">Your friends<br>are in there<br>somewhere.</span>
+          <span class="found">There<br>they are.</span>
+        </h1>
+        <p>Needles opens Instagram and shows you only stories and messages.</p>
+        <div class="actions">
+          <a class="btn" href="#get">Get Needles</a>
+          <small>Free for Android.<br>iPhone needs a Mac.</small>
+        </div>
+      </div>
+
+      <div class="phone">
+        <svg viewBox="0 0 426 898" role="img" aria-label="Needles on a phone: friends’ stories and messages, and nothing else">
+          <!-- The phone and its shadow -->
+          <rect x="16" y="16" width="426" height="898" rx="72" fill="#d9a93a"/>
+          <rect width="426" height="898" rx="72" fill="#0c1014"/>
+
+          <!-- Its screen -->
+          <g transform="translate(12 12)" clip-path="url(#glass)">
+            <path fill="#fff" d="M0 0h402v874H0z"/>
+
+            <!-- Home, with nothing under the stories -->
+            <g class="screen home">
+              <text x="16" y="96" font-size="24" font-weight="700" letter-spacing="-.4">Instagram</text>
+              <path class="icon" d="M325 77v17M316.5 85.5h17M373 95c-6-4.5-9.5-7.7-9.5-11.7a5 5 0 0 1 9.5-2.3 5 5 0 0 1 9.5 2.3c0 4-3.5 7.2-9.5 11.7Z"/>
+              <g font-size="12.5" text-anchor="middle">
+                <use href="#me" x="19" y="123" width="66" height="66"/>
+                <circle cx="77" cy="181" r="11" fill="#0c1014" stroke="#fff" stroke-width="2"/>
+                <path stroke="#fff" stroke-width="1.8" stroke-linecap="round" d="M77 176.5v9M72.5 181h9"/>
+                <text x="52" y="212" class="faint">Your story</text>
+
+                <g class="story" style="--i: 0">
+                  <circle cx="140" cy="156" r="36.5" fill="none" stroke="url(#story-ring)" stroke-width="2.8"/>
+                  <use href="#layla" x="107" y="123" width="66" height="66"/>
+                </g>
+                <text x="140" y="212">layla</text>
+
+                <g class="story" style="--i: 1">
+                  <circle cx="228" cy="156" r="36.5" fill="none" stroke="url(#story-ring)" stroke-width="2.8"/>
+                  <use href="#omar" x="195" y="123" width="66" height="66"/>
+                </g>
+                <text x="228" y="212">omar</text>
+
+                <g class="story" style="--i: 2">
+                  <circle cx="316" cy="156" r="36.5" fill="none" stroke="url(#story-ring)" stroke-width="2.8"/>
+                  <use href="#june" x="283" y="123" width="66" height="66"/>
+                </g>
+                <text x="316" y="212">june</text>
+
+                <g class="story" style="--i: 3">
+                  <circle cx="404" cy="156" r="36.5" fill="none" stroke="url(#story-ring)" stroke-width="2.8"/>
+                  <use href="#theo" x="371" y="123" width="66" height="66"/>
+                </g>
+              </g>
+            </g>
+
+            <!-- Messages -->
+            <g class="screen messages" font-size="14">
+              <path fill="#fff" d="M0 0h402v874H0z"/>
+              <text x="16" y="96" font-size="21" font-weight="700" letter-spacing="-.3">needles_demo</text>
+              <rect x="16" y="116" width="370" height="38" rx="12" fill="#f0f2f5"/>
+              <circle cx="38" cy="134" r="5.5" fill="none" stroke="#6a717a" stroke-width="1.8"/>
+              <path stroke="#6a717a" stroke-width="1.8" stroke-linecap="round" d="m42.5 138.5 3.5 3.5"/>
+              <text x="56" y="140.5" font-size="16" class="faint">Search</text>
+              <text x="16" y="188" font-size="16" font-weight="700">Messages</text>
+              <g font-weight="600">
+                <use href="#layla" x="16" y="206" width="56" height="56"/>
+                <text x="84" y="231" font-size="15">Layla</text>
+                <text x="84" y="250">See you at 7! · 2m</text>
+                <use href="#club" x="16" y="278" width="56" height="56"/>
+                <text x="84" y="303" font-size="15">Book club</text>
+                <text x="84" y="322">Mina: Chapter 5 by Sunday? · 18m</text>
+                <circle cx="382" cy="234" r="4" fill="#4a5df9"/>
+                <circle cx="382" cy="306" r="4" fill="#4a5df9"/>
+              </g>
+              <use href="#omar" x="16" y="350" width="56" height="56"/>
+              <text x="84" y="375" font-size="15">Omar</text>
+              <text x="84" y="394" class="faint">Sent a reel · 1h</text>
+              <use href="#june" x="16" y="422" width="56" height="56"/>
+              <text x="84" y="447" font-size="15">June</text>
+              <text x="84" y="466" class="faint">You: It finally flowered · 3h</text>
+              <use href="#theo" x="16" y="494" width="56" height="56"/>
+              <text x="84" y="519" font-size="15">Theo</text>
+              <text x="84" y="538" class="faint">Liked a message · 5h</text>
+              <use href="#sami" x="16" y="566" width="56" height="56"/>
+              <text x="84" y="591" font-size="15">Sami</text>
+              <text x="84" y="610" class="faint">Sent a voice message · 1d</text>
+              <use href="#mina" x="16" y="638" width="56" height="56"/>
+              <text x="84" y="663" font-size="15">Mina</text>
+              <text x="84" y="682" class="faint">You: Good night · 2d</text>
+            </g>
+
+            <!-- The bars at the top and bottom, which stay put -->
+            <path fill="#fff" d="M0 0h402v62H0zM0 791h402v83H0z"/>
+            <path fill="#dbdfe4" d="M0 791h402v1H0z"/>
+            <rect x="138" y="14" width="126" height="37" rx="18.5" fill="#0c1014"/>
+            <text x="80" y="39" font-size="17" font-weight="600" text-anchor="middle">9:41</text>
+            <rect x="334" y="26.5" width="24" height="12.5" rx="4" fill="none" stroke="#0c1014" stroke-opacity=".4"/>
+            <rect x="336" y="28.5" width="20" height="8.5" rx="2.3" fill="#0c1014"/>
+            <path fill="#0c1014" d="M305 35h3v4h-3zM310 32.5h3V39h-3zM315 30h3v9h-3zM320 27h3v12h-3z"/>
+
+            <!-- Tabs: home, search, messages and profile -->
+            <path class="icon home-tab" d="M41.5 813.2 50 806l8.5 7.2v10.3H53V818a3 3 0 0 0-6 0v5.5h-5.5z"/>
+            <path class="icon" d="M156.5 813.5a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM155 819l4.5 4.5"/>
+            <path class="icon messages-tab" d="m261 805.5-19 5.8 7.8 4.3 4.3 7.9z"/>
+            <use href="#me" x="340" y="803" width="24" height="24"/>
+            <rect x="129" y="861" width="144" height="5" rx="2.5" fill="#0c1014"/>
+          </g>
+        </svg>
+      </div>
+
+      <div class="pile" aria-hidden="true"></div>
+
+      <button class="pull" type="button">
+        <span class="sway">
+          <span class="rope">
+            <svg viewBox="-34 -22 68 209" aria-hidden="true">
+              <path fill="none" stroke="currentColor" stroke-width="3" d="M0-22C-17-8-15 16 0 22 15 16 17-8 0-22"/>
+              <use href="#needle" x="-10.5" y="0" width="21" height="187"/>
+            </svg>
+            <b>Pull</b>
+          </span>
+        </span>
+        <span class="visually-hidden">to see only stories and messages</span>
+      </button>
+    </section>
+
+
+    <!-- ---------- What goes and what stays ---------- -->
+
+    <section class="list">
+      <h2 class="visually-hidden">What Needles takes out, and what it leaves</h2>
+      <dl>
+        <div class="gone">
+          <dt class="sew">
+            Feed
+            <svg class="thread" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0 60C18-10 30 130 50 60S82 22 100 22"/>
+            </svg>
+            <span class="runner" aria-hidden="true"><svg><use href="#needle"/></svg></span>
+          </dt>
+          <dd>Home ends after the stories.</dd>
+        </div>
+
+        <div class="gone">
+          <dt class="sew">
+            Reels
+            <svg class="thread" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0 40C20 120 32-20 52 45S80 22 100 22"/>
+            </svg>
+            <span class="runner" aria-hidden="true"><svg><use href="#needle"/></svg></span>
+          </dt>
+          <dd>
+            <span class="phrase">One from a friend still opens.</span>
+            <span class="phrase">Swiping up for the next does nothing.</span>
+          </dd>
+        </div>
+
+        <div class="gone">
+          <dt class="sew tailed">
+            Explore
+            <svg class="thread" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0 55C14-15 26 125 44 50S64 120 78 60 90 22 100 22"/>
+            </svg>
+            <span class="runner" aria-hidden="true"><svg><use href="#needle"/></svg></span>
+          </dt>
+          <dd>Search is only a search box.</dd>
+        </div>
+
+        <div>
+          <dt>Stories</dt>
+          <dd>
+            From everyone you follow.
+            <span class="faces" aria-hidden="true">
+              <svg><use href="#layla"/></svg>
+              <svg><use href="#omar"/></svg>
+              <svg><use href="#june"/></svg>
+              <svg><use href="#theo"/></svg>
+              <svg><use href="#mina"/></svg>
+              <svg><use href="#sami"/></svg>
+            </span>
+          </dd>
+        </div>
+
+        <div>
+          <dt class="tailed">Messages</dt>
+          <dd>
+            All your chats and groups.
+            <span class="chat" aria-hidden="true">
+              <span><svg><use href="#layla"/></svg><q>See you at 7!</q></span>
+              <span><svg><use href="#club"/></svg><q>Chapter 5 by Sunday?</q></span>
+            </span>
+          </dd>
+        </div>
+      </dl>
+    </section>
+
+
+    <!-- ---------- Get Needles. With each release, change the Download link and its size. ---------- -->
+
+    <section class="get" id="get">
+      <div class="get-heading">
+        <h2>Get Needles</h2>
+        <figure class="qr">
+          <svg viewBox="0 -.5 29 29" role="img" aria-label="QR code for this page">
+            <path stroke="currentColor" d="M0 0h7m2 0h5m1 0h1m1 0h4m1 0h7M0 1h1m5 0h1m2 0h1m1 0h1m1 0h3m1 0h1m2 0h1m1 0h1m5 0h1M0 2h1m1 0h3m1 0h1m1 0h1m1 0h4m1 0h2m5 0h1m1 0h3m1 0h1M0 3h1m1 0h3m1 0h1m1 0h2m2 0h1m1 0h6m2 0h1m1 0h3m1 0h1M0 4h1m1 0h3m1 0h1m1 0h1m1 0h3m3 0h5m1 0h1m1 0h3m1 0h1M0 5h1m5 0h1m1 0h1m2 0h1m3 0h3m4 0h1m5 0h1M0 6h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M8 7h1m2 0h2m1 0h3m2 0h2M0 8h1m1 0h5m2 0h3m3 0h1m1 0h1m1 0h1m2 0h5M0 9h2m2 0h2m1 0h3m3 0h2m1 0h4m2 0h3m3 0h1M2 10h1m2 0h2m1 0h1m1 0h1m2 0h5m3 0h1M5 11h1m3 0h3m1 0h1m2 0h1m1 0h2m1 0h1m1 0h3m1 0h1M0 12h1m1 0h1m1 0h1m1 0h4m1 0h2m1 0h2m1 0h1m3 0h1m1 0h1m1 0h2M5 13h1m1 0h4m1 0h1m3 0h1m1 0h7m3 0h1M0 14h2m1 0h1m2 0h3m1 0h1m1 0h1m2 0h2m3 0h1m1 0h1m1 0h3M0 15h2m1 0h3m3 0h1m4 0h1m5 0h3m4 0h1M1 16h1m1 0h4m1 0h1m2 0h1m3 0h1m1 0h1m2 0h1m4 0h2M0 17h1m1 0h1m2 0h1m1 0h5m1 0h2m3 0h7m1 0h1m1 0h1M0 18h1m2 0h1m1 0h4m2 0h6m6 0h2m1 0h1M0 19h1m1 0h3m2 0h1m4 0h2m2 0h1m5 0h1m4 0h1M0 20h1m2 0h1m2 0h3m1 0h3m1 0h1m2 0h1m1 0h6m1 0h3M8 21h2m1 0h1m6 0h1m1 0h1m3 0h5M0 22h7m2 0h1m5 0h2m2 0h2m1 0h1m1 0h3M0 23h1m5 0h1m1 0h5m1 0h1m3 0h3m3 0h1m2 0h1M0 24h1m1 0h3m1 0h1m1 0h2m1 0h1m3 0h3m2 0h5m1 0h1M0 25h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h3m6 0h4M0 26h1m1 0h3m1 0h1m1 0h1m1 0h1m4 0h2m2 0h1m1 0h7M0 27h1m5 0h1m3 0h1m3 0h3m1 0h5m2 0h1m1 0h1M0 28h7m1 0h2m2 0h1m2 0h1m1 0h1m1 0h1m3 0h1m2 0h1"/>
+          </svg>
+          <figcaption>Scan with your phone</figcaption>
+        </figure>
+      </div>
+
+      <div class="platforms">
+        <div>
+          <h3>Android</h3>
+          <a class="btn" href="https://github.com/nihvp/needles/releases/download/v1.0-beta/needles-1.0-beta.apk">Download</a>
+          <p>1.9 MB, for Android 8 and newer.</p>
+          <ol>
+            <li>Open the file. If Android asks, allow your browser to install apps.</li>
+            <li>In Needles, tap <b>Log in</b>, not <b>Open Instagram</b>.</li>
+          </ol>
+        </div>
+
+        <div class="iphone">
+          <h3>iPhone</h3>
+          <a class="btn plain" href="https://github.com/nihvp/needles#build-it-for-iphone">Build it on a Mac</a>
+          <p>There is no iPhone download yet. With a Mac and Xcode, you can put it on your own iPhone. It needs iOS 17 or newer.</p>
+        </div>
+      </div>
+
+      <div class="notes">
+        <p>
+          <b>Your login</b>
+          You log in on Instagram’s own page. Needles doesn’t save your password or send it anywhere else.
+          It has no server, ads or analytics, and <a href="https://github.com/nihvp/needles">the code is public</a>.
+        </p>
+        <p>
+          <b>It’s a beta</b>
+          It has hardly been tested on real phones yet, so some things may not work.
+          It has no message notifications.
+        </p>
+        <p>
+          <b>It’s unofficial</b>
+          Needles opens Instagram’s website in a built-in browser.
+          It has no connection to Instagram or Meta.
+        </p>
+      </div>
+    </section>
+  </main>
+
+
+  <!-- ---------- Footer ---------- -->
+
+  <footer>
+    <div class="big-n sew" aria-hidden="true">
+      <svg class="thread" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 0C58.5 7 41.5 93 100 100"/>
+      </svg>
+      <svg class="stem left"><use href="#slim-needle"/></svg>
+      <svg class="stem right"><use href="#slim-needle"/></svg>
+    </div>
+    <svg class="footer-name" viewBox="0 0 136 30" aria-hidden="true"><use href="#wordmark"/></svg>
+    <p><a href="https://github.com/nihvp/needles">Needles on GitHub</a></p>
+  </footer>
+
+  <script>
+    { // the braces keep these names inside this script
+      const page = document.documentElement;
+      const find = (selector) => document.querySelector(selector);
+
+      const intro = find('.intro');
+      const phone = find('.phone');
+      const pile = find('.pile');
+      const needle = find('.pull');
+      const rope = find('.rope');
+
+      const lessMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const wideWindow = matchMedia('(min-aspect-ratio: 1/1)');
+
+      if (/iPhone|iPad/.test(navigator.userAgent)) page.classList.add('is-iphone');
+
+
+      // ---------- What the pile is made of ----------
+
+      const picture = (name) => `<svg><use href="#${name}"/></svg>`;
+
+      const reel = (name, text) => ({
+        kind: 'reel',
+        html: `${picture(name)}<b>${text}</b>`,
+      });
+
+      const post = (name, text) => ({
+        kind: '',
+        html: `<p><i></i>${text}</p>${picture(name)}<p><svg class="post-icons"><use href="#post-icons"/></svg></p>`,
+      });
+
+      const ad = (name) => ({
+        kind: '',
+        html: `<p><i></i>Sponsored</p>${picture(name)}<p class="shop">Shop now <span>›</span></p>`,
+      });
+
+      const why = (text) => ({
+        kind: 'why',
+        html: `<b>${text}</b>`,
+      });
+
+      const deck = [
+        reel('night', 'POV: it’s 1:42&nbsp;am'),
+        post('cat', 'Suggested for you'),
+        reel('chart', '5 habits of rich people'),
+        ad('shoe'),
+        why('Because you paused for 2&nbsp;seconds'),
+        reel('car', 'Part 14'),
+        post('burger', 'You might like'),
+        reel('gym', 'Stop scrolling!'),
+        ad('serum'),
+        reel('palm', 'Wait for it...'),
+        why('Comment GUIDE and I’ll send it'),
+        post('shoe', 'Suggested for you'),
+        reel('cat', 'Nobody talks about this'),
+      ];
+
+
+      // ---------- Where the cards land ----------
+
+      let cleared = false; // has the needle been pulled?
+      let cards = [];
+      let most = 0; // the pile stops growing at this many cards
+      let spotFor; // where a card lands, by its number. Set by measure().
+      let growing; // the timer that adds cards
+      let toMessages; // the timer that moves the phone on to the messages
+
+      // Numbers from 0 to 1 that look random but are the same every time.
+      const fraction = (value) => value - Math.floor(value);
+      const chance = (card, salt) => fraction(Math.sin(card * 127.1 + salt * 311.7) * 43758.5453);
+
+      // Works out how high the pile can be across the screen without covering the
+      // words or the needle. Returns how many cards to start with.
+      function measure() {
+        const width = pile.clientWidth;
+        const height = pile.clientHeight;
+        const wide = wideWindow.matches;
+        const size = wide
+          ? Math.max(96, Math.min(width * 0.135, height * 0.235))
+          : Math.min(width * 0.34, 250);
+
+        const phoneMiddle = phone.offsetLeft + phone.offsetWidth / 2;
+        const peak = height - phone.offsetTop + size * (wide ? 0.1 : 0.04);
+        const reach = Math.min(width, height * 1.9);
+
+        const introBottom = intro.offsetTop + intro.offsetHeight;
+        const wordsEnd = Math.max(
+          intro.offsetLeft + find('h1').offsetWidth,
+          find('.actions small').getBoundingClientRect().right,
+        ) + size * 0.7;
+        const roomUnderWords = height - intro.offsetTop - intro.offsetHeight - size * 0.3;
+        const needleEnd = needle.offsetLeft + needle.offsetWidth / 2 + size * 0.75;
+        const roomUnderNeedle = height - needle.offsetHeight - size * 0.45;
+        const highest = wide ? -height : introBottom + 14; // no card goes above this
+
+        const heightAt = (x) => {
+          if (!wide) return peak * (1 - 0.14 * ((x - phoneMiddle) / (width / 2)) ** 2);
+          if (x < wordsEnd && roomUnderWords < size * 0.6) return 0;
+
+          const slope = reach * (x < phoneMiddle ? 0.24 : 0.4);
+          const hill = peak * Math.exp(-(((x - phoneMiddle) / slope) ** 2));
+          let room = hill;
+          if (x < wordsEnd) room = roomUnderWords;
+          else if (x < needleEnd) room = roomUnderNeedle;
+          return Math.max(1, Math.min(hill, room));
+        };
+
+        // Cut the pile into columns and add them up, so that the cards can be
+        // shared out evenly over its whole area.
+        const columns = 60;
+        const sums = [0];
+        for (let i = 0; i < columns; i++) {
+          sums.push(sums[i] + heightAt((i + 0.5) / columns * width));
+        }
+        const area = sums[columns];
+
+        const wanted = area * width / columns / (size * size * 1.4) * 2.5;
+        const start = Math.round(Math.min(40, Math.max(18, wanted)));
+        most = start + 9;
+
+        spotFor = (i) => {
+          // 0.7548777 here and 0.5698403 below spread the cards evenly, without clumps or gaps.
+          const target = fraction(0.5 + i * 0.7548777) * area;
+          const column = sums.findIndex((sum) => sum > target) - 1;
+          const across = (target - sums[column]) / (sums[column + 1] - sums[column]);
+          const x = (column + across) / columns * width;
+
+          // Which side it is thrown in from: -1 is left, 1 is right, and 0 is
+          // straight down, where it won't cross the words.
+          let side = x < width / 2 ? -1 : 1;
+          if (wide) side = x < wordsEnd ? 1 : 0;
+
+          return {
+            x,
+            top: height - heightAt(x),
+            depth: fraction(0.5 + i * 0.5698403), // 0 is the top of the pile, 1 the bottom
+            height,
+            size,
+            highest,
+            side,
+            from: side * (width / 2 + size),
+          };
+        };
+
+        return start;
+      }
+
+      function addCard(i) {
+        const { x, top, depth, height, size, highest, side, from } = spotFor(i);
+        const { kind, html } = deck[i % deck.length];
+
+        const el = document.createElement('div');
+        el.className = `card ${kind}`;
+        el.style.fontSize = `${size / 11}px`;
+        el.innerHTML = html;
+        pile.append(el);
+
+        const tall = el.offsetHeight;
+        const turn = (chance(i, 1) - 0.5) * 58;
+        const angle = Math.abs(turn) * Math.PI / 180;
+        const corner = (tall * Math.cos(angle) + size * Math.sin(angle)) / 2; // from its middle to its highest corner
+        const middle = Math.max(highest + corner, top + tall * 0.3 + depth * (height - top - tall * 0.2));
+
+        const card = { el, i, tall, height, turn, side, from, x: x - size / 2, y: middle - tall / 2 };
+        el.style.transform = place(card);
+        cards.push(card);
+        return card;
+      }
+
+      const place = (card, x = 0, y = 0, turn = 0) =>
+        `translate(${card.x + x}px, ${card.y + y}px) rotate(${card.turn + turn}deg)`;
+
+
+      // ---------- How they move ----------
+
+      // Thrown in, with a small bounce
+      function throwIn(card, delay = 0) {
+        const above = wideWindow.matches ? -card.y - card.tall * 1.5 : -card.tall * 0.3;
+        const spin = card.side * 60 || chance(card.i, 2) * 90 - 45;
+        const speed = card.side ? 'cubic-bezier(.3, .3, .6, .9)' : 'cubic-bezier(.45, 0, .9, .6)';
+
+        card.el.animate([
+          { transform: place(card, card.from, above, spin), easing: speed },
+          { transform: place(card, 0, 0, 5), offset: 0.8, easing: 'ease-out' },
+          { transform: place(card, 0, -card.tall * 0.03, -2), offset: 0.9, easing: 'ease-in' },
+          { transform: place(card) },
+        ], { duration: 680, delay, fill: 'backwards' });
+      }
+
+      // Off the bottom of the screen, the lowest first
+      function dropOut(card) {
+        const hop = -card.tall * 0.08;
+        const tilt = chance(card.i, 3) * 8 - 4;
+        const drift = (chance(card.i, 4) - 0.5) * card.tall * 1.6;
+        const fall = card.height - card.y + card.tall * 1.4;
+        const spin = (chance(card.i, 5) - 0.5) * 240;
+
+        return card.el.animate([
+          { transform: place(card), easing: 'ease-out' },
+          { transform: place(card, 0, hop, tilt), offset: 0.16, easing: 'cubic-bezier(.5, 0, .9, .6)' },
+          { transform: place(card, drift, fall, spin) },
+        ], {
+          duration: 760 + chance(card.i, 6) * 300,
+          delay: Math.max(0, 1 - card.y / card.height) * 160 + chance(card.i, 7) * 80,
+          fill: 'forwards',
+        }).finished;
+      }
+
+      function build(falling) {
+        pile.replaceChildren();
+        cards = [];
+        const start = measure();
+        for (let i = 0; i < start; i++) addCard(i);
+        if (lessMotion) return;
+
+        if (falling) cards.forEach((card, i) => throwIn(card, i * 22));
+
+        // The longer you wait, the more there is.
+        clearInterval(growing);
+        growing = setInterval(() => {
+          if (document.hidden) return;
+          if (cards.length >= most) clearInterval(growing);
+          else throwIn(addCard(cards.length));
+        }, 800);
+      }
+
+
+      // ---------- Pulling the needle ----------
+
+      function setCleared(next) {
+        cleared = next;
+        page.classList.toggle('cleared', cleared);
+        page.classList.add('touched');
+        find('.rope b').textContent = cleared ? 'Put it\nback' : 'Pull';
+        find('.pull .visually-hidden').hidden = cleared;
+
+        clearInterval(growing);
+        clearTimeout(toMessages);
+        phone.classList.remove('show-messages');
+
+        if (!cleared) {
+          build(true);
+          return;
+        }
+
+        const old = cards;
+        if (lessMotion) pile.replaceChildren();
+        else Promise.all(old.map(dropOut)).then(() => old.forEach((card) => card.el.remove()));
+        toMessages = setTimeout(() => phone.classList.add('show-messages'), 2600);
+      }
+
+      function pull() {
+        navigator.vibrate?.(12);
+        setCleared(!cleared);
+      }
+
+      function springBack(distance) {
+        if (lessMotion) return;
+        rope.animate(
+          [{ transform: `translateY(${distance}px)` }, { transform: 'none' }],
+          { duration: 650, easing: 'cubic-bezier(.2, 2.2, .4, 1)' },
+        );
+      }
+
+      let dragStart = null;
+      let dragged = 0;
+      let justDragged = false;
+
+      needle.addEventListener('pointerdown', (event) => {
+        dragStart = event.clientY;
+        dragged = 0;
+        needle.setPointerCapture(event.pointerId);
+        page.classList.add('touched');
+      });
+
+      needle.addEventListener('pointermove', (event) => {
+        if (dragStart === null) return;
+        // The further it goes, the harder it pulls back.
+        dragged = 120 * (1 - Math.exp(-Math.max(0, event.clientY - dragStart) / 100));
+        rope.style.transform = `translateY(${dragged}px)`;
+      });
+
+      function letGo() {
+        if (dragStart === null) return;
+        dragStart = null;
+        rope.style.transform = '';
+        springBack(dragged);
+        if (dragged <= 34) return; // too short for a pull, but the click that follows counts as a tap
+
+        justDragged = true;
+        setTimeout(() => { justDragged = false; }, 80);
+        pull();
+      }
+
+      needle.addEventListener('pointerup', letGo);
+      needle.addEventListener('pointercancel', letGo);
+
+      needle.addEventListener('click', () => {
+        if (justDragged) return;
+        springBack(46);
+        pull();
+      });
+
+      phone.addEventListener('click', () => {
+        clearTimeout(toMessages);
+        phone.classList.toggle('show-messages');
+      });
+
+      // Scrolling on without pulling clears the pile too.
+      addEventListener('scroll', function onScroll() {
+        const touched = page.classList.contains('touched');
+        if (!touched && scrollY <= pile.clientHeight * 0.3) return;
+        removeEventListener('scroll', onScroll);
+        if (!touched) setCleared(true);
+      }, { passive: true });
+
+
+      // ---------- The first pile, and a new one when the first screen changes shape ----------
+
+      // A phone's address bar sliding away doesn't change the shape.
+      const shape = () => `${pile.clientWidth} ${pile.clientHeight} ${phone.offsetTop}`;
+      let builtFor = shape();
+
+      new ResizeObserver(() => {
+        if (shape() === builtFor) return;
+        builtFor = shape();
+        if (!cleared) build(false);
+      }).observe(pile);
+
+      build(false);
+
+
+      // ---------- Threads that sew themselves in ----------
+
+      const sewing = new IntersectionObserver((entries) => {
+        entries.filter((entry) => entry.isIntersecting).forEach((entry) => {
+          entry.target.classList.add('sewn');
+          sewing.unobserve(entry.target);
+        });
+      }, { rootMargin: '0px 0px -22% 0px' });
+
+      document.querySelectorAll('.sew').forEach((word) => sewing.observe(word));
+    }
+  </script>
+</body>
+</html>
