@@ -18,7 +18,14 @@ You need a Mac with Xcode 16 or newer.
 
 1. Open `ios/StoriesAndChats.xcodeproj`.
 2. Pick a simulator at the top and press **Run**.
-3. For a real iPhone, first choose your team under **Signing & Capabilities**. With a free Apple account, the app stops opening after 7 days until you run it again.
+3. For a real iPhone, first open **Signing & Capabilities**. Choose your team, and change the bundle identifier to one of your own, because Apple gives each one to a single account. Then plug the iPhone in, pick it at the top and press **Run**.
+
+With a free Apple account, the app stops opening after 7 days. Your Mac can renew it for you:
+
+1. In `ios/keep-installed.sh`, change `app_id` to your bundle identifier.
+2. Once Needles is on your iPhone, run `sh ios/keep-installed.sh` in Terminal, from the project folder.
+
+This signs Needles again every few days and installs it by cable or Wi-Fi. Keep the Mac and iPhone awake on the same network for an hour or so at least every four days. To stop it, run `sh ios/keep-installed.sh stop`.
 
 Log in with your Instagram username and password. The Facebook login button may not work in apps like this.
 
