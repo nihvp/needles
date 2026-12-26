@@ -1,10 +1,33 @@
-# Needles
+<p align="center">
+  <img src="docs/logo.svg" width="112" alt="The Needles logo: two sewing needles and a thread that make an N">
+</p>
 
-A full-screen browser for Android and iPhone that opens Instagram and shows only stories and messages.
+<h1 align="center">Needles</h1>
+
+<p align="center">A full-screen browser for Android and iPhone that opens Instagram and shows only stories and messages.</p>
+
+<p align="center">
+  <img src="docs/loading.png" width="24%" alt="The loading screen">
+  <img src="docs/home.png" width="24%" alt="Home, with the story bar and nothing under it">
+  <img src="docs/messages.png" width="24%" alt="Messages">
+  <img src="docs/search.png" width="24%" alt="Search, with accounts and no Explore posts">
+</p>
+
+<p align="center"><sub>The loading screen, Home, Messages and Search. The last three are mock-ups with made-up people.</sub></p>
 
 Needles is unofficial. It opens Instagram's website in a built-in browser, and has no connection to Instagram or Meta.
 
-## Run it on Android
+## Get the Android app
+
+You need Android 8 or newer. Needles 1.0 is a beta. It has hardly been tested on real phones yet, so some things may not work.
+
+1. On the phone, open the [releases page](https://github.com/nihvp/needles/releases) and download `needles.apk`.
+2. Open the file. If Android asks, allow your browser to install apps.
+3. Open Needles and log in with your Instagram username and password.
+
+There is no download for iPhone yet, but you can [build it yourself](#build-it-for-iphone) on a Mac.
+
+## Build it for Android
 
 You need Android Studio Otter 3 or newer.
 
@@ -12,7 +35,7 @@ You need Android Studio Otter 3 or newer.
 2. On the phone, turn on **USB debugging** in Developer options and plug it in.
 3. Press **Run**.
 
-## Run it on iPhone
+## Build it for iPhone
 
 You need a Mac with Xcode 16 or newer.
 
