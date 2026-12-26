@@ -34,7 +34,7 @@
     article[data-filter-unseen]:first-child { margin-top: 100vh !important; }
 
     /* The same from the first moment, before the code below has found them. */
-    html[data-filter-page="home"] main article,
+    html[data-filter-page="home"] main article:not([data-filter-welcome]),
     html[data-filter-page="search"] main :is(${POSTS}) { visibility: hidden !important; }
   `);
 
@@ -101,10 +101,15 @@
     return bar;
   }
 
+  // Until you log in, Home is a welcome page with a Log in button, in an <article> like a post's.
+  // Unlike a post, it has no date, no video and no link to anyone.
+  const isWelcome = (el) => holds(el, 'button, [role="button"], form, a[href^="/accounts/"]')
+    && !holds(el, 'time, video, canvas, a[href^="/"]:not([href^="/accounts/"])');
+
   // Home: everything below the story bar. While Instagram is still loading that, the posts themselves.
   function postsOnHome(main) {
     const bar = findStoryBar(main);
-    if (!bar) return [...main.querySelectorAll('article')];
+    if (!bar) return [...main.querySelectorAll('article')].filter((el) => !isWelcome(el));
     const partOfStories = (el) => !holds(el, 'article') && holds(el, 'canvas, a[href^="/stories/"]');
     return after(bar, main, (el) => !holds(el, MENU) && !partOfStories(el));
   }
@@ -136,7 +141,8 @@
       let slot = button;
       while (slot.parentElement && links(slot.parentElement) < 2) slot = slot.parentElement;
       const menu = slot.parentElement;
-      if (!menu || !holds(menu, MENU) || holds(slot, 'main')) continue;
+      // Until you log in, the menu's Home button leads to /?nb=l instead of /.
+      if (!menu || !holds(menu, `${MENU}, a[href^="/?"]`) || holds(slot, 'main')) continue;
 
       if (menu.querySelector(`:is(${SEARCH_BUTTON}):not([data-filter-button])`)) found.push(slot);
       else if (!slot.querySelector('[data-filter-button]')) addSearchButton(slot, menu);
@@ -303,6 +309,7 @@
     const main = document.querySelector('main');
     const find = { home: postsOnHome, search: postsOnSearch, post: postsBelowPost }[page];
     const posts = main && find ? find(main) : [];
+    markOnly('data-filter-welcome', page === 'home' && main ? [...main.querySelectorAll('article')].filter(isWelcome) : []);
 
     // Showing the posts is better than letting them load on and on where you can't see it.
     if (posts.length && isLoadingOnAndOn(main)) {
