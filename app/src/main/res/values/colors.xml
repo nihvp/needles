@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icon_background">#EFCB62</color>
+
+    <!-- The loading screen. values-night swaps these two. -->
+    <color name="brand_background">#EFCB62</color>
+    <color name="brand_ink">#16242C</color>
+</resources>

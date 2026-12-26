@@ -1,0 +1,21 @@
+.gradle/
+.idea/
+build/
+local.properties
+*.apk
+*.ipa
+.DS_Store
+xcuserdata/
+DerivedData/
+ios/layout-log/
+
+# Signing keys, their passwords and release builds. Never publish these.
+*.jks
+*.keystore
+keystore.properties
+*.p12
+*.p8
+*.mobileprovision
+.env*
+*.aab
+app/release/

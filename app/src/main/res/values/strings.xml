@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Needles</string>
+    <string name="loading_note">Unofficial app. Opens Instagram’s website in a built-in browser.</string>
+    <string name="no_connection">Couldn\'t reach Instagram. Check your internet connection.</string>
+    <string name="try_again">Try again</string>
+</resources>
