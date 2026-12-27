@@ -25,6 +25,8 @@ You need Android 8 or newer. Needles 1.0 is a beta. It has hardly been tested on
 2. Open the file. If Android asks, allow your browser to install apps.
 3. Open Needles and tap **Log in**, not **Open Instagram**. Use your Instagram username and password.
 
+Did you install Needles before December 27, 2026? Log out and uninstall it first. The APK has a new signing key, so Android won't install it over the old one.
+
 There is no download for iPhone yet, but you can [build it yourself](#build-it-for-iphone) on a Mac.
 
 ## Build it for Android
@@ -58,7 +60,7 @@ Log in with your Instagram username and password. The Facebook login button may 
 - You stay logged in until you log out. Log out before you delete the app.
 - There is no app lock, so anyone who can open your phone can open your messages.
 - Only install Needles from its [releases page](https://github.com/nihvp/needles/releases). Copies from anywhere else aren't mine, and could read what you type.
-- The signing key's SHA-256 fingerprint is `9767dfa2cd5aa8296e32577eaac413586be2abf956afb2caeba781409f937517`. To check an APK, run `apksigner verify --print-certs needles-1.0-beta.apk`.
+- The signing key's SHA-256 fingerprint is `7a813198fc752582aecaafc31002fa3709cc074ec7c10d027e18cd60ea11d410`. To check an APK, run `apksigner verify --print-certs needles-1.0-beta.apk`.
 - Needles asks for the microphone when you record a voice message. On iPhone it also asks for the camera, and to save photos.
 
 ## Files to know
