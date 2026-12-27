@@ -12,10 +12,14 @@ ios/layout-log/
 # Signing keys, their passwords and release builds. Never publish these.
 *.jks
 *.keystore
+*.b64
+*.base64
 keystore.properties
 *.p12
+*.pfx
 *.p8
 *.mobileprovision
 .env*
 *.aab
+*.idsig
 app/release/

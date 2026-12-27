@@ -1,0 +1,110 @@
+# Builds a signed release APK on GitHub's servers.
+#
+# To try a build, run it by hand: Actions tab > Android release APK > Run workflow.
+# The APK is attached to the run, and nothing is published.
+#
+# To publish a release:
+#   1. Raise versionCode and versionName in app/build.gradle.kts, and push that.
+#   2. Push a tag for that version, e.g. `git tag v1.1 && git push origin v1.1`.
+# This creates a GitHub release with needles-1.1.apk attached. A tag with a dash,
+# such as v1.1-beta, becomes a pre-release.
+#
+# Repository secrets it needs (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE_BASE64    base64 of the release keystore
+#   ANDROID_KEYSTORE_PASSWORD  its password (also used as the key's password)
+
+name: Android release APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write # needed to create the GitHub release on tag pushes
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the app's version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          VERSION=${VERSION%%-*} # v1.1-beta is version 1.1
+          if ! grep -qF "versionName = \"$VERSION\"" app/build.gradle.kts; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but versionName in app/build.gradle.kts is not $VERSION"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build the APK, not signed yet
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Sign the APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD secrets must be set"
+            exit 1
+          fi
+          APK="needles-${GITHUB_REF_NAME#v}.apk"
+          [[ "$GITHUB_REF" == refs/tags/* ]] || APK="needles-${GITHUB_SHA::7}.apk"
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+
+          # The key is on disk only during this step, and its password never appears on a command line
+          KEYSTORE="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+
+          # Android 8 and newer don't need the old v1 signature. v4 would only add a second file.
+          "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+            --v1-signing-enabled false --v4-signing-enabled false \
+            --out "$APK" app/build/outputs/apk/release/app-release-unsigned.apk
+          echo "APK=$APK" >> "$GITHUB_ENV"
+
+      - name: Check the signature
+        run: |
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          # Fails if the APK is unsigned or the signature is invalid
+          CERTS=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK")
+          echo "$CERTS"
+          # With any other key, everyone would have to uninstall Needles before updating
+          FINGERPRINT=$(grep -oE '[0-9a-f]{64}' README.md | head -1)
+          if [ -z "$FINGERPRINT" ] || ! grep -qF "$FINGERPRINT" <<< "$CERTS"; then
+            echo "::error::The APK is not signed with the key whose fingerprint is in README.md"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: needles-apk
+          path: ${{ env.APK }}
+          if-no-files-found: error
+
+      - name: Publish the GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ contains(github.ref_name, '-') }}
+        run: |
+          TITLE="Needles ${GITHUB_REF_NAME#v}"
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          gh release create "$GITHUB_REF_NAME" "$APK" --title "${TITLE//-/ }" --prerelease="$PRERELEASE" \
+            --generate-notes --notes "SHA-256 of \`$APK\`: \`$SHA\`"
